@@ -300,6 +300,171 @@
     `;
   }
 
+  function drawSvgFraction(x, y, whole, num, den, color) {
+    const c = color || "#0369a1";
+    let out = "";
+    let fx = x;
+    if (whole !== null && whole !== undefined && whole !== "") {
+      out += `<text x="${x - 18}" y="${y + 8}" text-anchor="middle" font-size="26" font-weight="900" fill="${c}">${whole}</text>`;
+      fx = x + 10;
+    }
+    out += `
+      <text x="${fx}" y="${y - 6}" text-anchor="middle" font-size="20" font-weight="900" fill="${c}">${num}</text>
+      <line x1="${fx - 16}" y1="${y + 1}" x2="${fx + 16}" y2="${y + 1}" stroke="${c}" stroke-width="3" stroke-linecap="round"/>
+      <text x="${fx}" y="${y + 23}" text-anchor="middle" font-size="20" font-weight="900" fill="${c}">${den}</text>
+    `;
+    return out;
+  }
+
+  function renderFracBars(v) {
+    const wholes = v.wholes || 1;
+    const den = v.den;
+    const filled = v.filled;
+    const strokeColor = v.color || "#0284c7";
+    const fillColor = v.fill || "#bae6fd";
+
+    const gap = wholes === 1 ? 0 : wholes === 2 ? 32 : 22;
+    const maxAvail = 580;
+    const barW = wholes === 1 ? 420 : Math.floor((maxAvail - (wholes - 1) * gap) / wholes);
+    const totalW = wholes * barW + (wholes - 1) * gap;
+    const startX = (680 - totalW) / 2;
+    const partW = barW / den;
+    const barY = 58;
+    const barH = 62;
+
+    let html = `
+      <rect x="210" y="12" width="260" height="28" rx="14" fill="#e0f2fe"/>
+      <text x="340" y="31" text-anchor="middle" font-size="14" font-weight="900" fill="#0369a1">${v.title || "Kesir Modeli"}</text>
+    `;
+
+    let remaining = filled;
+    for (let w = 0; w < wholes; w++) {
+      const bx = startX + w * (barW + gap);
+      for (let i = 0; i < den; i++) {
+        const px = bx + i * partW;
+        const isFilled = remaining > 0;
+        if (isFilled) remaining--;
+        html += `<rect x="${px}" y="${barY}" width="${partW}" height="${barH}" fill="${isFilled ? fillColor : "#ffffff"}" stroke="${strokeColor}" stroke-width="2.5"/>`;
+      }
+      html += `<rect x="${bx}" y="${barY}" width="${barW}" height="${barH}" fill="none" stroke="${strokeColor}" stroke-width="3.5" rx="4"/>`;
+      if (wholes > 1) {
+        html += `<text x="${bx + barW / 2}" y="${barY + barH + 24}" text-anchor="middle" font-size="13" font-weight="800" fill="#4b5d78">${w + 1}. Bütün</text>`;
+      }
+    }
+
+    return `<svg viewBox="0 0 680 162" role="img" aria-label="Kesir çubuğu modeli">${html}</svg>`;
+  }
+
+  function renderFracNumberLine(v) {
+    const maxW = v.maxWhole || 1;
+    const den = v.den;
+    const totalTicks = maxW * den;
+    const leftX = 72;
+    const lineW = 536;
+    const stepX = lineW / totalTicks;
+    const yLine = 104;
+
+    let html = `
+      <rect x="190" y="10" width="300" height="28" rx="14" fill="#e0f2fe"/>
+      <text x="340" y="29" text-anchor="middle" font-size="14" font-weight="900" fill="#0369a1">${v.title || "Sayı Doğrusu"}</text>
+      <line x1="${leftX - 24}" y1="${yLine}" x2="${leftX + lineW + 24}" y2="${yLine}" stroke="#1a56b0" stroke-width="3.5" stroke-linecap="round"/>
+      <polygon points="${leftX + lineW + 28},${yLine} ${leftX + lineW + 16},${yLine - 6} ${leftX + lineW + 16},${yLine + 6}" fill="#1a56b0"/>
+    `;
+
+    for (let i = 0; i <= totalTicks; i++) {
+      const x = leftX + i * stepX;
+      const isWhole = i % den === 0;
+      const tickH = isWhole ? 16 : 9;
+      html += `<line x1="${x}" y1="${yLine - tickH}" x2="${x}" y2="${yLine + tickH}" stroke="#1a56b0" stroke-width="${isWhole ? 3.5 : 2}"/>`;
+      if (isWhole) {
+        html += `<text x="${x}" y="${yLine + 38}" text-anchor="middle" font-size="19" font-weight="900" fill="#162a45">${i / den}</text>`;
+      }
+    }
+
+    (v.markers || []).forEach((m) => {
+      const mx = leftX + m.pos * stepX;
+      const mc = m.color || "#d96b14";
+      html += `
+        <circle cx="${mx}" cy="${yLine}" r="9" fill="${mc}" stroke="#ffffff" stroke-width="2.5"/>
+        <rect x="${mx - 18}" y="${yLine - 48}" width="36" height="28" rx="9" fill="${mc}"/>
+        <text x="${mx}" y="${yLine - 29}" text-anchor="middle" font-size="16" font-weight="900" fill="#ffffff">${m.label}</text>
+      `;
+    });
+
+    return `<svg viewBox="0 0 680 162" role="img" aria-label="Kesirler sayı doğrusu">${html}</svg>`;
+  }
+
+  function renderFracCompare(v) {
+    const items = v.items || [];
+    const n = items.length;
+    const rowH = n <= 2 ? 48 : n === 3 ? 38 : 32;
+    const gap = n <= 2 ? 16 : 8;
+    const startY = 18;
+    const barX = 158;
+    const barW = 390;
+
+    let html = "";
+    items.forEach((item, idx) => {
+      const y = startY + idx * (rowH + gap);
+      const partW = barW / item.den;
+      const stroke = item.color || "#0284c7";
+      const fill = item.fill || "#bae6fd";
+
+      html += `<text x="142" y="${y + rowH * 0.65}" text-anchor="end" font-size="16" font-weight="900" fill="#162a45">${item.label}</text>`;
+      for (let i = 0; i < item.den; i++) {
+        const px = barX + i * partW;
+        html += `<rect x="${px}" y="${y}" width="${partW}" height="${rowH}" fill="${i < item.num ? fill : "#ffffff"}" stroke="${stroke}" stroke-width="2"/>`;
+      }
+      html += `<rect x="${barX}" y="${y}" width="${barW}" height="${rowH}" fill="none" stroke="${stroke}" stroke-width="3" rx="4"/>`;
+
+      if (item.rightText) {
+        html += `<text x="${barX + barW + 22}" y="${y + rowH * 0.65}" text-anchor="start" font-size="16" font-weight="900" fill="${stroke}">${item.rightText}</text>`;
+      }
+    });
+
+    const totalH = Math.max(150, startY + n * (rowH + gap) + 14);
+    return `<svg viewBox="0 0 680 ${totalH}" role="img" aria-label="Kesir karşılaştırma çubukları">${html}</svg>`;
+  }
+
+  function renderFracEquation(v) {
+    if (v.type === "two_types") {
+      return `
+        <svg viewBox="0 0 680 156" role="img" aria-label="Kesir çeşitleri sembol kartları">
+          <rect x="52" y="20" width="266" height="114" rx="18" fill="#e0f2fe" stroke="#0284c7" stroke-width="3"/>
+          ${drawSvgFraction(120, 74, null, v.leftNum, v.leftDen, "#0369a1")}
+          <rect x="166" y="54" width="134" height="44" rx="12" fill="#ffffff" stroke="#7dd3fc" stroke-width="2"/>
+          <text x="233" y="82" text-anchor="middle" font-size="17" font-weight="900" fill="#0369a1">${v.leftLabel}</text>
+
+          <rect x="362" y="20" width="266" height="114" rx="18" fill="#e7f8ee" stroke="#1f8a4c" stroke-width="3"/>
+          ${drawSvgFraction(430, 74, null, v.rightNum, v.rightDen, "#105c30")}
+          <rect x="476" y="54" width="134" height="44" rx="12" fill="#ffffff" stroke="#8ad8aa" stroke-width="2"/>
+          <text x="543" y="82" text-anchor="middle" font-size="17" font-weight="900" fill="#105c30">${v.rightLabel}</text>
+        </svg>
+      `;
+    }
+
+    if (v.type === "range") {
+      return `
+        <svg viewBox="0 0 680 150" role="img" aria-label="Kesir sıralama aralığı">
+          <rect x="120" y="22" width="440" height="106" rx="20" fill="#f2f5fb" stroke="#93c5fd" stroke-width="3"/>
+          ${drawSvgFraction(220, 74, null, v.a, v.den, "#1a56b0")}
+          <text x="280" y="84" text-anchor="middle" font-size="30" font-weight="900" fill="#4b5d78">&lt;</text>
+          ${drawSvgFraction(340, 74, null, "□", v.den, "#d96b14")}
+          <text x="400" y="84" text-anchor="middle" font-size="30" font-weight="900" fill="#4b5d78">&lt;</text>
+          ${drawSvgFraction(460, 74, null, v.b, v.den, "#1a56b0")}
+        </svg>
+      `;
+    }
+
+    // single card classify
+    return `
+      <svg viewBox="0 0 680 150" role="img" aria-label="Kesir kartı">
+        <rect x="210" y="20" width="260" height="110" rx="20" fill="#e0f2fe" stroke="#0284c7" stroke-width="3"/>
+        ${drawSvgFraction(340, 74, v.whole, v.num, v.den, "#0369a1")}
+      </svg>
+    `;
+  }
+
   function renderVisual(visual) {
     if (!visual) return "";
     switch (visual.mode) {
@@ -314,6 +479,10 @@
       case "div_bracket": return renderDivBracket(visual);
       case "number_line_round": return renderNumberLineRound(visual);
       case "round_pair": return renderRoundPair(visual);
+      case "frac_bars": return renderFracBars(visual);
+      case "frac_number_line": return renderFracNumberLine(visual);
+      case "frac_compare": return renderFracCompare(visual);
+      case "frac_equation": return renderFracEquation(visual);
       default: return "";
     }
   }

@@ -12,7 +12,8 @@
     sub: { label: "Çıkarma", symbol: "−", badgeClass: "op-sub" },
     mul: { label: "Çarpma", symbol: "×", badgeClass: "op-mul" },
     div: { label: "Bölme", symbol: "÷", badgeClass: "op-div" },
-    round: { label: "Yuvarlama", symbol: "≈", badgeClass: "op-round" }
+    round: { label: "Yuvarlama", symbol: "≈", badgeClass: "op-round" },
+    frac: { label: "Kesirler", symbol: "½", badgeClass: "op-frac" }
   };
 
   const DIFF_META = {
@@ -72,6 +73,17 @@
     return shuffle(Array.from(set));
   }
 
+  function toSpeakableText(str) {
+    return String(str)
+      .replace(/(\d+)\s(\d+)\/(\d+)/g, "$1 tam $2 bölü $3")
+      .replace(/(\d+)\/(\d+)/g, "$1 bölü $2")
+      .replace(/▲/g, "üçgen")
+      .replace(/★/g, "yıldız")
+      .replace(/□/g, "kutu")
+      .replace(/</g, " küçüktür ")
+      .replace(/>/g, " büyüktür ");
+  }
+
   function makeQuestion(cfg) {
     const meta = OP_META[cfg.op];
     const dMeta = DIFF_META[cfg.difficulty];
@@ -91,7 +103,7 @@
       intro: cfg.intro,
       bullets: cfg.bullets || [],
       ask: cfg.ask,
-      speakText: parts.join(" "),
+      speakText: toSpeakableText(parts.join(" ")),
       answer: cfg.answer,
       options: cfg.options,
       hint: cfg.hint,
@@ -752,6 +764,430 @@
     });
   }
 
+  // =========================================================
+  // 6. KESİRLER SORULARI (Kesir Çeşitleri, Sayı Doğrusu, Karşılaştırma)
+  // =========================================================
+  function buildStringOptions(answer, candidates) {
+    const set = new Set([answer]);
+    const pool = shuffle(candidates);
+    for (let i = 0; i < pool.length && set.size < 4; i++) {
+      if (pool[i] && pool[i] !== answer) set.add(pool[i]);
+    }
+    return shuffle(Array.from(set));
+  }
+
+  function createFracQuestion(diff, variantHint) {
+    if (diff === "easy") {
+      const variant = pickVariant(variantHint, 4);
+
+      if (variant === 0) {
+        // Kesir Çeşitleri / Modelleme: 1 bütün üzerinden kesir okuma
+        const den = pick([3, 4, 5, 6, 8]);
+        const num = randInt(1, den - 1);
+        const ans = `${num}/${den}`;
+        const otherNum = num === den - 1 ? 1 : num + 1;
+        return makeQuestion({
+          op: "frac",
+          difficulty: "easy",
+          intro: `Yukarıdaki bütün ${den} eş parçaya bölünmüş ve ${num} parçası boyanmıştır.`,
+          ask: "Boyalı kısmı gösteren kesir hangisidir?",
+          answer: ans,
+          options: buildStringOptions(ans, [
+            `${den}/${num}`,
+            `${otherNum}/${den}`,
+            `${num}/${den + 1}`,
+            `${den - num === num ? otherNum : den - num}/${den}`,
+            `${num}/${den - 1}`
+          ]),
+          hint: "Üste boyalı parça sayısını (pay), alta toplam eş parça sayısını (payda) yaz.",
+          explain: `${den} eş parçadan ${num} tanesi boyalı olduğu için kesir ${ans} olur.`,
+          visual: { mode: "frac_bars", wholes: 1, den, filled: num, title: "Boyalı Kesir Modeli" }
+        });
+      }
+
+      if (variant === 1) {
+        // Kesir Çeşitleri: Birim / Basit / Bileşik kesir tanıma
+        const kind = pick(["birim", "basit", "bilesik"]);
+        const d = pick([4, 5, 6, 7, 8]);
+        if (kind === "birim") {
+          const ans = `1/${d}`;
+          return makeQuestion({
+            op: "frac",
+            difficulty: "easy",
+            intro: "Payı 1 olan kesirlere birim kesir denir.",
+            ask: "Aşağıdaki kesirlerden hangisi birim kesirdir?",
+            answer: ans,
+            options: buildStringOptions(ans, [`2/${d}`, `${d + 1}/${d}`, `1 1/${d}`, `3/${d + 1}`]),
+            hint: "Üstteki sayısı (payı) 1 olan kesri bul.",
+            explain: `${ans} kesrinin payı 1 olduğu için birim kesirdir.`,
+            visual: { mode: "frac_bars", wholes: 1, den: d, filled: 1, color: "#6b46c1", fill: "#ddd6fe", title: "Birim Kesir Örneği" }
+          });
+        }
+        if (kind === "basit") {
+          const n = randInt(2, d - 1);
+          const ans = `${n}/${d}`;
+          return makeQuestion({
+            op: "frac",
+            difficulty: "easy",
+            intro: "Payı paydasından küçük olan kesirlere basit kesir denir.",
+            ask: "Aşağıdaki kesirlerden hangisi basit kesirdir?",
+            answer: ans,
+            options: buildStringOptions(ans, [`${d}/${d}`, `${d + 2}/${d}`, `1 2/${d}`, `${d + 1}/${d - 1}`]),
+            hint: "Üstteki sayı (pay), alttaki sayıdan (payda) küçük olmalıdır.",
+            explain: `${n} < ${d} olduğu için ${ans} basit kesirdir.`,
+            visual: { mode: "frac_bars", wholes: 1, den: d, filled: n, title: "Basit Kesir Örneği" }
+          });
+        }
+        const n = d + randInt(1, 3);
+        const ans = `${n}/${d}`;
+        return makeQuestion({
+          op: "frac",
+          difficulty: "easy",
+          intro: "Payı paydasına eşit veya paydasından büyük olan kesirlere bileşik kesir denir.",
+          ask: "Aşağıdaki kesirlerden hangisi bileşik kesirdir?",
+          answer: ans,
+          options: buildStringOptions(ans, [`2/${d + 1}`, `3/${d + 2}`, `1 1/${d}`, `${d - 1}/${d + 1}`]),
+          hint: "Üstteki sayı (pay), alttaki sayıya (payda) eşit veya daha büyük olmalıdır.",
+          explain: `${n} ≥ ${d} olduğu için ${ans} bileşik kesirdir.`,
+          visual: { mode: "frac_bars", wholes: 2, den: d, filled: n, color: "#1f8a4c", fill: "#bbf7d0", title: "Bileşik Kesir Örneği" }
+        });
+      }
+
+      if (variant === 2) {
+        // Sayı Doğrusu: 0 ile 1 arası basit kesir okuma
+        const den = pick([4, 5, 6, 8]);
+        const num = randInt(1, den - 1);
+        const ans = `${num}/${den}`;
+        return makeQuestion({
+          op: "frac",
+          difficulty: "easy",
+          intro: `Sayı doğrusunda 0 ile 1 arası ${den} eş parçaya bölünmüştür.`,
+          ask: "A noktasına karşılık gelen kesir aşağıdakilerden hangisidir?",
+          answer: ans,
+          options: buildStringOptions(ans, [
+            `${num}/${den - 1}`,
+            `${num === 1 ? 2 : num - 1}/${den}`,
+            `${num + 1 <= den ? num + 1 : num}/${den + 1}`,
+            `${den}/${num}`
+          ]),
+          hint: `0'dan başlayarak A noktasına kadar kaç adım ilerlediğimizi say. Payda ${den}.`,
+          explain: `0 ile 1 arası ${den} eş parçaya bölünüp ${num} adım gidildiği için A = ${ans} olur.`,
+          visual: {
+            mode: "frac_number_line",
+            maxWhole: 1,
+            den,
+            markers: [{ pos: num, label: "A", color: "#d96b14" }],
+            title: "Sayı Doğrusu (0 – 1 Arası)"
+          }
+        });
+      }
+
+      // variant 3: Karşılaştırma (Paydaları eşit 4 kesirden en büyüğü veya en küçüğü)
+      const den = pick([6, 7, 8, 9]);
+      const allNums = Array.from({ length: den - 1 }, (_, i) => i + 1);
+      const nums = shuffle(allNums).slice(0, 4);
+      const askMax = pick([true, false]);
+      const targetNum = askMax ? Math.max(...nums) : Math.min(...nums);
+      const ans = `${targetNum}/${den}`;
+      const barColors = ["#0284c7", "#1f8a4c", "#d96b14", "#6b46c1"];
+      const barFills = ["#bae6fd", "#bbf7d0", "#fed7aa", "#ddd6fe"];
+
+      return makeQuestion({
+        op: "frac",
+        difficulty: "easy",
+        intro: "Aşağıdaki kesir çubukları aynı büyüklükteki bütünlerden oluşturulmuştur.",
+        ask: askMax ? "Verilen kesirlerden hangisi en büyüktür?" : "Verilen kesirlerden hangisi en küçüktür?",
+        answer: ans,
+        options: nums.map((n) => `${n}/${den}`),
+        hint: "Paydaları eşit kesirlerde payı büyük olan kesir daha büyüktür.",
+        explain: askMax
+          ? `Paydalar eşit (${den}) olduğu için payı en büyük olan ${ans} en büyüktür.`
+          : `Paydalar eşit (${den}) olduğu için payı en küçük olan ${ans} en küçüktür.`,
+        visual: {
+          mode: "frac_compare",
+          items: nums.map((n, idx) => ({
+            label: `${idx + 1}. Kesir`,
+            num: n,
+            den,
+            color: barColors[idx],
+            fill: barFills[idx],
+            rightText: `${n}/${den}`
+          }))
+        }
+      });
+    }
+
+    if (diff === "medium") {
+      const variant = pickVariant(variantHint, 4);
+
+      if (variant === 0) {
+        // Kesir Çeşitleri: Birden fazla bütün modeli (bileşik / tam sayılı)
+        const den = pick([3, 4, 5]);
+        const whole = pick([1, 2]);
+        const rem = randInt(1, den - 1);
+        const total = whole * den + rem;
+        const wholes = whole + 1;
+        const askImproper = pick([true, false]);
+
+        if (askImproper) {
+          const ans = `${total}/${den}`;
+          return makeQuestion({
+            op: "frac",
+            difficulty: "medium",
+            intro: `Her biri ${den} eş parçaya ayrılmış ${wholes} eş bütünden boyalı kısım gösterilmiştir.`,
+            ask: "Modelin ifade ettiği bileşik kesir aşağıdakilerden hangisidir?",
+            answer: ans,
+            options: buildStringOptions(ans, [
+              `${total - 1}/${den}`,
+              `${total + 1}/${den}`,
+              `${total}/${den + 1}`,
+              `${whole + 1} ${rem}/${den}`
+            ]),
+            hint: `Boyalı tüm eş parçaları say (${total}) ve bir bütünün parça sayısını (${den}) paydaya yaz.`,
+            explain: `Toplam ${total} eş parça boyalı ve her bütün ${den} parça olduğu için bileşik kesir ${ans} olur.`,
+            visual: { mode: "frac_bars", wholes, den, filled: total, color: "#1f8a4c", fill: "#bbf7d0", title: "Bileşik Kesir Modeli" }
+          });
+        }
+
+        const ans = `${whole} ${rem}/${den}`;
+        return makeQuestion({
+          op: "frac",
+          difficulty: "medium",
+          intro: `Her biri ${den} eş parçaya ayrılmış ${wholes} eş bütünden boyalı kısım gösterilmiştir.`,
+          ask: "Modelin ifade ettiği tam sayılı kesir aşağıdakilerden hangisidir?",
+          answer: ans,
+          options: buildStringOptions(ans, [
+            `${whole + 1} ${rem}/${den}`,
+            `${whole} ${rem === 1 ? 2 : rem - 1}/${den}`,
+            `${whole} ${rem}/${den + 1}`,
+            `${rem} ${whole}/${den}`
+          ]),
+          hint: `Kaç tane tam boyalı bütün var (${whole})? Son bütünde kaç parça boyalı (${rem}/${den})?`,
+          explain: `${whole} tam bütün ve ${rem}/${den} basit kesri boyalı olduğu için kesir ${ans} olur.`,
+          visual: { mode: "frac_bars", wholes, den, filled: total, color: "#d96b14", fill: "#fed7aa", title: "Tam Sayılı Kesir Modeli" }
+        });
+      }
+
+      if (variant === 1) {
+        // Sayı Doğrusu: 0..2 veya 0..3 arası tam sayılı kesir
+        const den = pick([3, 4, 5]);
+        const whole = pick([1, 2]);
+        const rem = randInt(1, den - 1);
+        const pos = whole * den + rem;
+        const maxWhole = whole + 1;
+        const ans = `${whole} ${rem}/${den}`;
+
+        return makeQuestion({
+          op: "frac",
+          difficulty: "medium",
+          intro: `Sayı doğrusunda ardışık her iki doğal sayı arası ${den} eş parçaya bölünmüştür.`,
+          ask: "M noktasına karşılık gelen kesir aşağıdakilerden hangisidir?",
+          answer: ans,
+          options: buildStringOptions(ans, [
+            `${whole} ${rem}/${den + 1}`,
+            `${whole === 1 ? 2 : 1} ${rem}/${den}`,
+            `${whole} ${rem === 1 ? (den > 2 ? 2 : 1) : rem - 1}/${den}`,
+            `${whole + 1} ${rem}/${den}`,
+            `${pos + 1}/${den}`
+          ]),
+          hint: `M noktası ${whole} tamdan sonra ${rem} adım ileridedir. Payda ${den}.`,
+          explain: `Her tam arası ${den} parça ve M noktası ${whole}'den ${rem} adım sağda olduğu için ${ans} olur.`,
+          visual: {
+            mode: "frac_number_line",
+            maxWhole,
+            den,
+            markers: [{ pos, label: "M", color: "#dc2626" }],
+            title: `Sayı Doğrusu (0 – ${maxWhole} Arası)`
+          }
+        });
+      }
+
+      if (variant === 2) {
+        // Karşılaştırma: Birim kesirler günlük hayat problemi
+        const names = ["Ali", "Ayşe", "Kerem", "Zeynep"];
+        const dens = shuffle([2, 3, 4, 6, 8]).slice(0, 4);
+        const askLeast = pick([true, false]);
+        const targetDen = askLeast ? Math.max(...dens) : Math.min(...dens);
+        const ans = names[dens.indexOf(targetDen)];
+        const barColors = ["#0284c7", "#c0266a", "#1f8a4c", "#d96b14"];
+        const barFills = ["#bae6fd", "#fbcfe8", "#bbf7d0", "#fed7aa"];
+
+        return makeQuestion({
+          op: "frac",
+          difficulty: "medium",
+          intro: `Aynı büyüklükteki 4 pizzadan; ${names[0]} 1/${dens[0]}, ${names[1]} 1/${dens[1]}, ${names[2]} 1/${dens[2]}, ${names[3]} 1/${dens[3]} kadar yemiştir.`,
+          ask: askLeast ? "Buna göre en az pizza yiyen kimdir?" : "Buna göre en çok pizza yiyen kimdir?",
+          answer: ans,
+          options: shuffle(names),
+          hint: "Birim kesirlerde bütün ne kadar çok parçaya bölünürse her parça o kadar küçülür.",
+          explain: askLeast
+            ? `Paydası en büyük olan 1/${targetDen} en küçük parçadır. Bu yüzden en az yiyen ${ans}'dir.`
+            : `Paydası en küçük olan 1/${targetDen} en büyük parçadır. Bu yüzden en çok yiyen ${ans}'dir.`,
+          visual: {
+            mode: "frac_compare",
+            items: names.map((nm, idx) => ({
+              label: nm,
+              num: 1,
+              den: dens[idx],
+              color: barColors[idx],
+              fill: barFills[idx],
+              rightText: `1/${dens[idx]}`
+            }))
+          }
+        });
+      }
+
+      // variant 3: Karşılaştırma - Doğru sıralamayı bulma
+      const useSameDen = pick([true, false]);
+      if (useSameDen) {
+        const d = pick([6, 7, 8, 9]);
+        const vals = shuffle([1, 2, 3, 4, 5, d - 1]).slice(0, 3).sort((a, b) => a - b);
+        const [a, b, c] = vals;
+        const ans = `${a}/${d} < ${b}/${d} < ${c}/${d}`;
+        return makeQuestion({
+          op: "frac",
+          difficulty: "medium",
+          intro: "Paydaları eşit olan kesirler küçükten büyüğe sıralanıyor.",
+          ask: "Aşağıdaki sıralamalardan hangisi doğrudur?",
+          answer: ans,
+          options: shuffle([
+            ans,
+            `${c}/${d} < ${b}/${d} < ${a}/${d}`,
+            `${b}/${d} < ${a}/${d} < ${c}/${d}`,
+            `${a}/${d} > ${b}/${d} > ${c}/${d}`
+          ]),
+          hint: "Paydaları eşit kesirlerde payı küçük olan daha küçüktür.",
+          explain: `${a} < ${b} < ${c} olduğu için ${ans} sıralaması doğrudur.`,
+          visual: {
+            mode: "frac_compare",
+            items: [
+              { label: "1. Kesir", num: a, den: d, color: "#0284c7", fill: "#bae6fd", rightText: `${a}/${d}` },
+              { label: "2. Kesir", num: b, den: d, color: "#1f8a4c", fill: "#bbf7d0", rightText: `${b}/${d}` },
+              { label: "3. Kesir", num: c, den: d, color: "#d96b14", fill: "#fed7aa", rightText: `${c}/${d}` }
+            ]
+          }
+        });
+      }
+
+      const dList = shuffle([2, 3, 4, 5, 6, 8]).slice(0, 3).sort((a, b) => a - b);
+      const [d1, d2, d3] = dList;
+      const numShared = pick([1, 2]);
+      const ans = `${numShared}/${d1} > ${numShared}/${d2} > ${numShared}/${d3}`;
+      return makeQuestion({
+        op: "frac",
+        difficulty: "medium",
+        intro: "Payları eşit olan kesirler büyükten küçüğe sıralanıyor.",
+        ask: "Aşağıdaki sıralamalardan hangisi doğrudur?",
+        answer: ans,
+        options: shuffle([
+          ans,
+          `${numShared}/${d3} > ${numShared}/${d2} > ${numShared}/${d1}`,
+          `${numShared}/${d1} < ${numShared}/${d2} < ${numShared}/${d3}`,
+          `${numShared}/${d2} > ${numShared}/${d1} > ${numShared}/${d3}`
+        ]),
+        hint: "Payları eşit kesirlerde paydası küçük olan daha büyüktür.",
+        explain: `${d1} < ${d2} < ${d3} olduğundan ${ans} sıralaması doğrudur.`,
+        visual: {
+          mode: "frac_compare",
+          items: [
+            { label: "1. Kesir", num: numShared, den: d1, color: "#c0266a", fill: "#fbcfe8", rightText: `${numShared}/${d1}` },
+            { label: "2. Kesir", num: numShared, den: d2, color: "#6b46c1", fill: "#ddd6fe", rightText: `${numShared}/${d2}` },
+            { label: "3. Kesir", num: numShared, den: d3, color: "#0284c7", fill: "#bae6fd", rightText: `${numShared}/${d3}` }
+          ]
+        }
+      });
+    }
+
+    // HARD (3 variants: Kesir Çeşitleri, Sayı Doğrusu, Karşılaştırma)
+    const variant = pickVariant(variantHint, 3);
+
+    if (variant === 0) {
+      // Kesir Çeşitleri: ▲/den basit, numTop/★ bileşik -> en büyük toplam
+      const den = pick([6, 7, 8, 9]);
+      const numTop = pick([6, 7, 8, 9, 10]);
+      const maxTri = den - 1;
+      const maxStar = numTop;
+      const ans = maxTri + maxStar;
+      return makeQuestion({
+        op: "frac",
+        difficulty: "hard",
+        intro: `▲/${den} kesri bir basit kesir, ${numTop}/★ kesri ise bir bileşik kesirdir.`,
+        ask: "▲ ile ★ yerine yazılabilecek en büyük doğal sayıların toplamı kaçtır?",
+        answer: ans,
+        options: buildNumericOptions(ans, [1, -1, 2, -2]),
+        hint: `Basit kesirde ▲ < ${den} olmalı (en fazla ${maxTri}). Bileşik kesirde ★ ≤ ${numTop} olmalı (en fazla ${maxStar}).`,
+        explain: `En büyük ▲ = ${maxTri}, en büyük ★ = ${maxStar} olur. Toplam: ${maxTri} + ${maxStar} = ${ans}.`,
+        visual: {
+          mode: "frac_equation",
+          type: "two_types",
+          leftNum: "▲",
+          leftDen: den,
+          leftLabel: "Basit Kesir",
+          rightNum: numTop,
+          rightDen: "★",
+          rightLabel: "Bileşik Kesir"
+        }
+      });
+    }
+
+    if (variant === 1) {
+      // Sayı Doğrusu: A ve B iki nokta okuma
+      const den = pick([5, 6, 8]);
+      const p1 = randInt(1, Math.floor(den / 2));
+      const p2 = randInt(Math.floor(den / 2) + 1, den - 1);
+      const ans = `A = ${p1}/${den}, B = ${p2}/${den}`;
+      return makeQuestion({
+        op: "frac",
+        difficulty: "hard",
+        intro: "Yukarıdaki sayı doğrusunda 0 ile 1 arası eş parçalara ayrılmıştır.",
+        ask: "A ve B noktalarına karşılık gelen kesirler hangisidir?",
+        answer: ans,
+        options: buildStringOptions(ans, [
+          `A = ${p1}/${den - 1}, B = ${p2}/${den}`,
+          `A = ${p1 + 1}/${den}, B = ${p2}/${den}`,
+          `A = ${p1}/${den}, B = ${p2 - 1 === p1 ? p2 + 1 : p2 - 1}/${den}`,
+          `A = ${p1}/${den + 1}, B = ${p2}/${den + 1}`
+        ]),
+        hint: `Önce 0 ile 1 arasının kaç eş aralığa (${den}) bölündüğünü say, sonra A ve B adımlarını bul.`,
+        explain: `0 ile 1 arası ${den} eş parçadır; A noktası ${p1}. adımda (${p1}/${den}), B noktası ${p2}. adımda (${p2}/${den}) yer alır.`,
+        visual: {
+          mode: "frac_number_line",
+          maxWhole: 1,
+          den,
+          markers: [
+            { pos: p1, label: "A", color: "#d96b14" },
+            { pos: p2, label: "B", color: "#1f8a4c" }
+          ],
+          title: "Sayı Doğrusunda İki Nokta"
+        }
+      });
+    }
+
+    // variant 2: Karşılaştırma - Aralıkta kaç doğal sayı var?
+    const den = pick([9, 10, 11, 12]);
+    const a = randInt(2, 4);
+    const gap = randInt(4, 6);
+    const b = a + gap;
+    const ans = gap - 1;
+    return makeQuestion({
+      op: "frac",
+      difficulty: "hard",
+      intro: `${a}/${den} < □/${den} < ${b}/${den} sıralaması veriliyor.`,
+      ask: "□ yerine yazılabilecek kaç tane doğal sayı vardır?",
+      answer: ans,
+      options: buildNumericOptions(ans, [1, -1, 2, -2]),
+      hint: `Paydalar eşit olduğu için ${a} ile ${b} arasındaki doğal sayıları say.`,
+      explain: `${a} < □ < ${b} şartını sağlayan ${ans} tane doğal sayı vardır.`,
+      visual: {
+        mode: "frac_equation",
+        type: "range",
+        a,
+        b,
+        den
+      }
+    });
+  }
+
   function createByOpAndDiff(op, diff, variantHint) {
     switch (op) {
       case "add": return createAddQuestion(diff, variantHint);
@@ -759,6 +1195,7 @@
       case "mul": return createMulQuestion(diff, variantHint);
       case "div": return createDivQuestion(diff, variantHint);
       case "round": return createRoundQuestion(diff, variantHint);
+      case "frac": return createFracQuestion(diff, variantHint);
       default: return createAddQuestion(diff, variantHint);
     }
   }
@@ -789,19 +1226,20 @@
   }
 
   function generateQuestionSet(opChoice, levelChoice, count, isTwoPlayer) {
-    const allOps = ["add", "sub", "mul", "div", "round"];
+    const allOps = ["add", "sub", "mul", "div", "round", "frac"];
     const tiers = buildTierSequence(levelChoice, count, isTwoPlayer);
     const seen = new Set();
     const result = [];
 
     const opPool = opChoice === "all" ? shuffle(allOps) : [opChoice];
+    const startOffset = randInt(0, 5);
 
     if (isTwoPlayer) {
       // 2 kişilik modda her tur iki oyuncu aynı konu, aynı zorluk ve aynı soru tipinden çözer
       const pairs = count / 2;
       for (let p = 0; p < pairs; p++) {
         const op = opPool[p % opPool.length];
-        const pairVariant = randInt(0, 5);
+        const pairVariant = startOffset + p;
         for (let slot = 0; slot < 2; slot++) {
           const diff = tiers[p * 2 + slot];
           let q = null;
@@ -809,7 +1247,7 @@
           while (attempts < 15) {
             attempts++;
             const candidate = createByOpAndDiff(op, diff, pairVariant);
-            const key = `${candidate.op}|${candidate.answer}|${candidate.intro}`;
+            const key = `${candidate.op}|${candidate.answer}|${candidate.intro}|${candidate.ask}`;
             if (!seen.has(key)) {
               seen.add(key);
               q = candidate;
@@ -831,8 +1269,8 @@
 
       while (attempts < 15) {
         attempts++;
-        const candidate = createByOpAndDiff(op, diff);
-        const key = `${candidate.op}|${candidate.answer}|${candidate.intro}`;
+        const candidate = createByOpAndDiff(op, diff, startOffset + i);
+        const key = `${candidate.op}|${candidate.answer}|${candidate.intro}|${candidate.ask}`;
         if (!seen.has(key)) {
           seen.add(key);
           q = candidate;

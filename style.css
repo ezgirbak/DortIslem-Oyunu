@@ -386,6 +386,7 @@ input:focus-visible {
 .op-mul { background: var(--purple); }
 .op-div { background: var(--teal); }
 .op-round { background: #c0266a; }
+.op-frac { background: #0284c7; }
 
 .sub-settings {
   display: flex;
@@ -709,6 +710,7 @@ input:focus-visible {
 .op-badge.op-mul { background: var(--purple-light); color: var(--purple); }
 .op-badge.op-div { background: var(--teal-light); color: var(--teal); }
 .op-badge.op-round { background: #fce7f3; color: #9d174d; }
+.op-badge.op-frac { background: #e0f2fe; color: #0369a1; }
 
 .diff-badge {
   display: inline-flex;
@@ -830,6 +832,69 @@ input:focus-visible {
   border-radius: 10px;
   font-weight: 900;
   margin: 0 2px;
+}
+
+/* Kesir Gösterimi (Soru, İpucu ve Şıklar) */
+.frac-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #e0f2fe;
+  color: #0c4a6e;
+  border: 2px solid #7dd3fc;
+  padding: 2px 9px;
+  border-radius: 10px;
+  font-weight: 900;
+  margin: 2px 3px;
+  vertical-align: middle;
+  line-height: 1.05;
+}
+
+.frac-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  vertical-align: middle;
+  line-height: 1.05;
+  margin: 0 2px;
+}
+
+.frac-whole {
+  font-weight: 900;
+  font-size: 1.05em;
+}
+
+.frac-stack {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 0.78em;
+  line-height: 1.05;
+}
+
+.frac-num {
+  padding: 0 3px 2px;
+  border-bottom: 2.5px solid currentColor;
+  font-weight: 900;
+}
+
+.frac-den {
+  padding: 2px 3px 0;
+  font-weight: 900;
+}
+
+.option-val {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  text-align: center;
+}
+
+.option-val.is-text-opt {
+  font-size: 0.78em;
+  line-height: 1.25;
 }
 
 /* İpucu Kutusu */

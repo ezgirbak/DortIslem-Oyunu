@@ -166,17 +166,46 @@
     btnHome.classList.toggle("hidden", target === screenSetup);
   }
 
-  // ---- Sayıları Görsel Kutucukla Vurgula ----
+  // ---- Sayıları ve Kesirleri Görsel Kutucukla Vurgula ----
   function escapeHTML(str) {
-    return str
+    return String(str)
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
   }
 
+  function renderFractionMarkup(whole, num, den, pillMode) {
+    const cls = pillMode ? "frac-pill" : "frac-inline";
+    const wholeHtml = whole ? `<span class="frac-whole">${whole}</span>` : "";
+    return `<span class="${cls}">${wholeHtml}<span class="frac-stack"><span class="frac-num">${num}</span><span class="frac-den">${den}</span></span></span>`;
+  }
+
   function highlightNumbers(str) {
-    return escapeHTML(str).replace(/(\d+)/g, '<span class="num-pill">$1</span>');
+    return escapeHTML(str).replace(
+      /(\d+)\s(\d+)\/(\d+)|([0-9▲★□]+)\/([0-9▲★□]+)|(\d+)/g,
+      (match, mWhole, mNum, mDen, fNum, fDen, plainNum) => {
+        if (mWhole !== undefined) {
+          return renderFractionMarkup(mWhole, mNum, mDen, true);
+        }
+        if (fNum !== undefined) {
+          return renderFractionMarkup("", fNum, fDen, true);
+        }
+        return `<span class="num-pill">${plainNum}</span>`;
+      }
+    );
+  }
+
+  function formatInlineFractions(str) {
+    return escapeHTML(str).replace(
+      /(\d+)\s(\d+)\/(\d+)|([0-9▲★□]+)\/([0-9▲★□]+)/g,
+      (match, mWhole, mNum, mDen, fNum, fDen) => {
+        if (mWhole !== undefined) {
+          return renderFractionMarkup(mWhole, mNum, mDen, false);
+        }
+        return renderFractionMarkup("", fNum, fDen, false);
+      }
+    );
   }
 
   function formatQuestionHTML(q) {
@@ -392,20 +421,22 @@
     visualStageEl.innerHTML = window.VisualRenderer.renderVisual(q.visual);
     questionTextEl.innerHTML = formatQuestionHTML(q);
 
-    hintContentEl.textContent = q.hint;
+    hintContentEl.innerHTML = formatInlineFractions(q.hint);
     hintBoxEl.classList.add("hidden");
     feedbackBarEl.classList.add("hidden");
     feedbackBarEl.classList.remove("success", "try-again");
 
     optionsGridEl.innerHTML = "";
     q.options.forEach((optValue, idx) => {
+      const optStr = String(optValue);
+      const isLongText = optStr.length >= 9 || optStr.includes("<") || optStr.includes(">") || optStr.includes(",");
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "option-btn";
-      btn.dataset.value = String(optValue);
+      btn.dataset.value = optStr;
       btn.innerHTML = `
         <span class="option-letter">${LETTERS[idx]}</span>
-        <span class="option-val">${optValue}</span>
+        <span class="option-val${isLongText ? " is-text-opt" : ""}">${formatInlineFractions(optStr)}</span>
       `;
       btn.addEventListener("click", () => handleOptionSelect(btn, optValue));
       optionsGridEl.appendChild(btn);
@@ -439,7 +470,7 @@
       feedbackIconEl.textContent = "🌟";
       feedbackTitleEl.textContent =
         state.mode === "2p" ? `${praise} (${activePlayer.name})` : praise;
-      feedbackDetailEl.textContent = q.explain;
+      feedbackDetailEl.innerHTML = formatInlineFractions(q.explain);
       feedbackBarEl.classList.remove("hidden");
       btnNext.classList.remove("hidden");
 
@@ -473,15 +504,15 @@
       state.answeredCurrent = true;
       optionsGridEl.querySelectorAll(".option-btn").forEach((b) => {
         b.disabled = true;
-        if (parseInt(b.dataset.value, 10) === q.answer) {
+        if (b.dataset.value === String(q.answer)) {
           b.classList.add("is-correct");
         }
       });
 
       feedbackBarEl.className = "feedback-bar try-again";
       feedbackIconEl.textContent = "💡";
-      feedbackTitleEl.textContent = `Çok yaklaştın! Doğru cevap ${q.answer}.`;
-      feedbackDetailEl.textContent = q.explain;
+      feedbackTitleEl.innerHTML = formatInlineFractions(`Çok yaklaştın! Doğru cevap ${q.answer}.`);
+      feedbackDetailEl.innerHTML = formatInlineFractions(q.explain);
       feedbackBarEl.classList.remove("hidden");
       btnNext.classList.remove("hidden");
       btnNext.classList.remove("hidden");
